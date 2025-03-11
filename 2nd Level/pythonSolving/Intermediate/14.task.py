@@ -9,8 +9,7 @@ class Calculate:
         add = self.num1 + self.num2
         print(add)
 class Arthemitic(Calculate):
-    def __init__(self):
-        super().__init__(self)
+    pass
 add = Arthemitic()
 add.getInput()
 add.add()
