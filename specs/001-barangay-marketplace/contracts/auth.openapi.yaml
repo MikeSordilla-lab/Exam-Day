@@ -1,0 +1,286 @@
+openapi: 3.0.3
+info:
+  title: PAMABA Authentication API
+  version: 1.0.0
+  description: User registration, login, and session management endpoints
+
+servers:
+  - url: http://localhost/api
+    description: Development server (XAMPP Apache port 80)
+
+paths:
+  /auth/register:
+    post:
+      summary: Register new user account
+      description: Creates new user with role selection and ID document upload
+      operationId: registerUser
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - username
+                - email
+                - password
+                - role
+                - id_document
+              properties:
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 50
+                  pattern: "^[a-zA-Z0-9_]+$"
+                  example: juan_farmer
+                email:
+                  type: string
+                  format: email
+                  example: juan@example.com
+                phone:
+                  type: string
+                  nullable: true
+                  example: "+639171234567"
+                password:
+                  type: string
+                  minLength: 8
+                  format: password
+                  example: "SecurePass123!"
+                role:
+                  type: string
+                  enum: [farmer, buyer]
+                  example: farmer
+                id_document:
+                  type: string
+                  format: binary
+                  description: Government-issued ID photo (JPEG/PNG, max 5MB)
+      responses:
+        "201":
+          description: User registered successfully, pending verification
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: "Registration successful. Awaiting admin verification."
+                  user:
+                    $ref: "#/components/schemas/User"
+        "400":
+          description: Invalid input (validation errors)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                weak_password:
+                  value:
+                    success: false
+                    error: "Password must be at least 8 characters"
+                invalid_email:
+                  value:
+                    success: false
+                    error: "Invalid email format"
+                large_file:
+                  value:
+                    success: false
+                    error: "ID document must be under 5MB"
+        "409":
+          description: Username or email already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                success: false
+                error: "Username already taken"
+
+  /auth/login:
+    post:
+      summary: User login
+      description: Authenticates user and creates session
+      operationId: loginUser
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - username
+                - password
+              properties:
+                username:
+                  type: string
+                  example: juan_farmer
+                password:
+                  type: string
+                  format: password
+                  example: "SecurePass123!"
+      responses:
+        "200":
+          description: Login successful, session cookie set
+          headers:
+            Set-Cookie:
+              description: Session cookie (httpOnly, secure in production)
+              schema:
+                type: string
+                example: PAMABA_SESSION=abc123xyz; Path=/; HttpOnly; SameSite=Strict
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: "Login successful"
+                  user:
+                    $ref: "#/components/schemas/User"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                success: false
+                error: "Invalid username or password"
+        "403":
+          description: Account not verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                success: false
+                error: "Account pending admin verification"
+
+  /auth/logout:
+    post:
+      summary: User logout
+      description: Destroys session and clears cookie
+      operationId: logoutUser
+      tags:
+        - Authentication
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Logout successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: "Logged out successfully"
+
+  /auth/session:
+    get:
+      summary: Check current session
+      description: Returns current user if session is valid
+      operationId: checkSession
+      tags:
+        - Authentication
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Valid session
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  user:
+                    $ref: "#/components/schemas/User"
+        "401":
+          description: No valid session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                success: false
+                error: "Not authenticated"
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: PAMABA_SESSION
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 123
+        username:
+          type: string
+          example: juan_farmer
+        email:
+          type: string
+          format: email
+          example: juan@example.com
+        phone:
+          type: string
+          nullable: true
+          example: "+639171234567"
+        role:
+          type: string
+          enum: [farmer, buyer, admin]
+          example: farmer
+        isVerified:
+          type: boolean
+          example: false
+        idDocumentUrl:
+          type: string
+          nullable: true
+          example: "uploads/ids/user_123.jpg"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2025-12-25T10:30:00Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2025-12-25T10:30:00Z"
+        lastLogin:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2025-12-25T15:45:00Z"
+
+    Error:
+      type: object
+      required:
+        - success
+        - error
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: string
+          example: "An error occurred"
